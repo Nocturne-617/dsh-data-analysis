@@ -1,0 +1,6 @@
+node_modules/
+_lines_*.json
+_index_*.json
+_client_*.json
+_write_b64.py
+*.tmp

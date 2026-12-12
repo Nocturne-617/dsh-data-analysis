@@ -1,0 +1,48 @@
+{
+  "name": "@local/dsh-data-analysis",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Sidebar panel for scientific research data analysis: load CSV/Excel, preview encoding, compute statistics, plot charts, and produce traceable conclusions via temporary chat.",
+  "type": "module",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "compute.js",
+    "store.js",
+    "client.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "docs",
+    "icon.svg",
+    "samples"
+  ],
+  "dependencies": {
+    "chardet": "^2.0.0",
+    "iconv-lite": "^0.6.3",
+    "papaparse": "^5.4.1",
+    "xlsx": "^0.18.5"
+  },
+  "engines": {
+    "dsh": ">=0.2.0 <0.4.0"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-layout",
+        "@deepseek-ai/dsh-client-ui-sidebar",
+        "@deepseek-ai/dsh-api-remotes"
+      ]
+    }
+  }
+}

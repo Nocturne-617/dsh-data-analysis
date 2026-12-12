@@ -1,0 +1,3 @@
+- insert:
+    - id: data-analysis
+      name: '@local/dsh-data-analysis'
