@@ -1,6 +1,23 @@
+# 依赖
 node_modules/
+
+# 构建与验收产物（不属于仓库内容）
+*.tmp
+*.log
+*.zip
+out/
+preview/
+dist/
+*.min.mjs
+
+# 编辑器与系统文件
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# 早期临时落盘（保留，防止误提交）
 _lines_*.json
 _index_*.json
 _client_*.json
 _write_b64.py
-*.tmp

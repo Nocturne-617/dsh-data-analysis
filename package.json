@@ -1,9 +1,29 @@
 {
   "name": "@local/dsh-data-analysis",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Sidebar panel for scientific research data analysis: load CSV/Excel, preview encoding, compute statistics, plot charts, and produce traceable conclusions via temporary chat.",
+  "keywords": [
+    "dsh-plugin",
+    "data-analysis",
+    "csv",
+    "xlsx",
+    "statistics",
+    "llm"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Nocturne-617/dsh-data-analysis.git"
+  },
+  "homepage": "https://github.com/Nocturne-617/dsh-data-analysis#readme",
+  "bugs": {
+    "url": "https://github.com/Nocturne-617/dsh-data-analysis/issues"
+  },
   "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "build:dev": "node build.mjs --dev"
+  },
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",
@@ -14,21 +34,24 @@
     "index.js",
     "compute.js",
     "store.js",
+    "stats.js",
+    "sandbox.js",
+    "diagnostics.js",
+    "exporter.js",
+    "svg.js",
     "client.js",
+    "vendor",
     "cordis.patch.yml",
     "locale/*.json",
-    "docs",
-    "icon.svg",
-    "samples"
+    "icon.svg"
   ],
   "dependencies": {
     "chardet": "^2.0.0",
     "iconv-lite": "^0.6.3",
-    "papaparse": "^5.4.1",
-    "xlsx": "^0.18.5"
+    "papaparse": "^5.4.1"
   },
   "engines": {
-    "dsh": ">=0.2.0 <0.4.0"
+    "dsh": ">=0.3.0-alpha.1 <0.4.0"
   },
   "dsh": {
     "bundle": {
@@ -44,5 +67,10 @@
         "@deepseek-ai/dsh-api-remotes"
       ]
     }
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   }
 }
