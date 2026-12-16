@@ -58,6 +58,9 @@ function numeric(arr) {
   }
   return out;
 }
+// 提示词里写的是 num / nums；实现原名是 toNum / numeric。两边都留着，照提示词写也能跑。
+var num = toNum;
+var nums = numeric;
 function col(rows, name) {
   var out = [];
   for (var i = 0; i < rows.length; i += 1) out.push(rows[i] ? rows[i][name] : null);

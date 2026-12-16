@@ -195,7 +195,22 @@ export function parseDataFile({ bytes, fileName, encoding, sheetName, delimiter,
   if (!encoding && detected.overridden) {
     warnings.push('采样检测曾判为 ' + detected.raw + '，但字节可严格按 UTF-8 解码，已按 UTF-8 读取；若出现乱码可显式指定 encoding')
   }
+  // 用户手动指定编码时：与采样结果不一致、或解码出大量替换字符，都说明很可能选错了。
+  // 乱码本身不会抛错，以前 warnings 为空，界面只能干瞪眼。
+  if (encoding) {
+    const requested = normalizeEncodingName(encoding)
+    if (detected.encoding && requested !== detected.encoding) {
+      const conf = typeof detected.confidence === 'number'
+        ? '，置信度 ' + Math.round(detected.confidence * 100) + '%'
+        : ''
+      warnings.push('你指定了 ' + requested + '，但采样检测更像 ' + detected.encoding + conf + '。若预览出现乱码，请改回检测编码或另选')
+    }
+  }
   const text = decodeText(buf, enc)
+  const replacementCount = (text.match(/\uFFFD/g) || []).length
+  if (replacementCount > 0) {
+    warnings.push('按 ' + enc + ' 解码时出现了 ' + replacementCount + ' 处无法识别的字符（\uFFFD）。编码很可能不对，请换一种编码重新预览')
+  }
   const forcedDelimiter = delimiter || (kind === 'tsv' ? '\t' : null) || guessDelimiter(text.slice(0, 4000))
   const parsed = parseCsvText(text, forcedDelimiter)
   if (parsed.errors.length) warnings.push(...parsed.errors)
@@ -529,7 +544,7 @@ export function prettyLabel(name) {
 
 const AGG_ZH = { count: '计数', mean: '均值', sum: '合计', median: '中位数', min: '最小值', max: '最大值' }
 
-function histogram(nums, bins = 8) {
+function histogram(nums, bins = 8, { exact = false } = {}) {
   if (!nums.length) return { counts: [], edges: [] }
   const min = Math.min(...nums), max = Math.max(...nums)
   // 箱数照模型的意思来：只保底 2 个，不再封顶（上限只会让长尾细节被抹平）
@@ -537,6 +552,20 @@ function histogram(nums, bins = 8) {
   if (min === max) {
     const axis = niceAxis(min - 1, max + 1, { targetTicks: 5 })
     return { counts: [nums.length], edges: [axis.min, axis.max], axis }
+  }
+  // 显式指定 bins 时严格按请求箱数等宽划分，不再用 nice 步长悄悄加箱。
+  if (exact) {
+    const width = (max - min) / target
+    const edges = Array.from({ length: target + 1 }, (_, i) => round(min + i * width, 10))
+    edges[target] = max
+    const counts = Array(target).fill(0)
+    for (const v of nums) {
+      let idx = Math.floor((v - min) / width + 1e-9)
+      if (idx >= target) idx = target - 1
+      if (idx < 0) idx = 0
+      counts[idx] += 1
+    }
+    return { counts, edges, width }
   }
   let width = niceStep((max - min) / target, false)
   for (let guard = 0; guard < 10; guard += 1) {
@@ -612,6 +641,31 @@ function sortItems(items, mode, order) {
     if (typeof a.y === 'number' && typeof b.y === 'number') return b.y - a.y
     return String(a.x).localeCompare(String(b.x), 'zh')
   })
+}
+
+/**
+ * 折线图横轴顺序：默认按数值/类名进程排（时间序列、剂量梯度）。
+ * 但 sort:"order" + order 数组是明确的「按这个顺序」，必须遵守——
+ * 误差棒/柱状改成折线、且用户要求保留原类别顺序时就靠这条。
+ */
+function orderLineCategories(items, sortMode, order, warnings, { sortExplicit = false } = {}) {
+  if (sortMode === 'order') {
+    if (Array.isArray(order) && order.length) {
+      return { items: sortItems(items, 'order', order), sort: 'order' }
+    }
+    warnings.push('折线图 sort 为 order，但未提供 order 数组，已按横轴顺序排列')
+  } else if (sortMode === 'category' && sortExplicit) {
+    return { items: sortItems(items, 'category', order), sort: 'category' }
+  } else if (sortMode === 'value' && sortExplicit) {
+    // 显式要求 value 时才提示：默认值也是 value（柱状图口径），不能每次折线图都刷一条警告
+    warnings.push('折线图不按数值排序（会打乱横轴进程）；已按横轴顺序排列。若要固定类目顺序，请用 sort:"order" 并给出 order 数组')
+  }
+  const ordered = [...items].sort((a, b) => {
+    const na = toNumber(a.x), nb = toNumber(b.x)
+    if (na !== null && nb !== null) return na - nb
+    return String(a.x).localeCompare(String(b.x), 'zh')
+  })
+  return { items: ordered, sort: 'category' }
 }
 
 export const CHART_TYPES = ['bar', 'line', 'scatter', 'hist', 'boxplot', 'errorbar', 'heatmap']
@@ -772,9 +826,10 @@ export function buildChart(spec, columns, rows) {
   if (aggDeclared && !AGGREGATIONS.includes(aggDeclared)) {
     warnings.push('聚合方式「' + aggDeclared + '」不支持，已改用 ' + agg + '（可用：' + AGGREGATIONS.join('/') + '）')
   }
-  const sortModeRaw = spec.sort === undefined || spec.sort === null ? 'value' : String(spec.sort)
+  const sortExplicit = spec.sort !== undefined && spec.sort !== null
+  const sortModeRaw = sortExplicit ? String(spec.sort) : 'value'
   const sortMode = SORT_MODES.includes(sortModeRaw) ? sortModeRaw : 'value'
-  if (spec.sort !== undefined && spec.sort !== null && !SORT_MODES.includes(sortModeRaw)) {
+  if (sortExplicit && !SORT_MODES.includes(sortModeRaw)) {
     warnings.push('排序方式「' + sortModeRaw + '」不支持，已按数值降序（可用：' + SORT_MODES.join('/') + '）')
   }
   const id = spec.id || ('chart-' + Date.now())
@@ -789,14 +844,19 @@ export function buildChart(spec, columns, rows) {
     if (!nums.length) throw new Error('列「' + col + '」没有可用的数值，无法绘制直方图')
     const autoBins = Math.max(5, Math.ceil(Math.sqrt(nums.length)))
     const requestedBins = Number(spec.bins)
-    const hist = histogram(nums, Number.isFinite(requestedBins) && requestedBins > 0 ? Math.floor(requestedBins) : autoBins)
+    const hasRequestedBins = Number.isFinite(requestedBins) && requestedBins > 0
+    const targetBins = hasRequestedBins ? Math.floor(requestedBins) : autoBins
+    const hist = histogram(nums, targetBins, { exact: hasRequestedBins })
     edges = hist.edges
     series = hist.counts.map((c, i) => ({ x0: edges[i], x1: edges[i + 1], y: c }))
     xLabel = prettyLabel(col); yLabel = '频数'
     yInteger = true; xNumeric = true
     const skipped = rows.length - nums.length
     if (skipped > 0) warnings.push('有 ' + skipped + ' 行在「' + col + '」上没有可解析的数值，未计入直方图')
-    computed = { n: nums.length, stats: numericStats(nums), bins: hist.counts.length, binWidth: hist.width ?? null, column: col }
+    if (hasRequestedBins && hist.counts.length !== targetBins) {
+      warnings.push('请求分箱 ' + targetBins + '，实际画出 ' + hist.counts.length + ' 个箱')
+    }
+    computed = { n: nums.length, stats: numericStats(nums), bins: hist.counts.length, binWidth: hist.width ?? null, column: col, requestedBins: hasRequestedBins ? targetBins : null }
   } else if (kind === 'scatter') {
     if (!yCol) throw new Error('散点图需要同时指定 X 与 Y 数值列')
     // A categorical third column splits the points into one series per group, which is
@@ -923,9 +983,15 @@ export function buildChart(spec, columns, rows) {
     // 多系列：先取 X 的全部分类，再按每个 Y 列（或 seriesBy 的每个取值）逐类聚合，
     // 这样各系列共享同一条类目轴，图例才有意义。
     const catAgg = aggregate(rows, { groupBy: xCol, agg: 'count' })
-    let categories = catAgg.map(item => item.x)
-    if (kind === 'line') categories.sort(xCompare)
-    else categories = sortItems(catAgg, sortMode, spec.order).map(item => item.x)
+    let categories
+    let multiSort = sortMode
+    if (kind === 'line') {
+      const ordered = orderLineCategories(catAgg, sortMode, spec.order, warnings, { sortExplicit })
+      categories = ordered.items.map(item => item.x)
+      multiSort = ordered.sort
+    } else {
+      categories = sortItems(catAgg, sortMode, spec.order).map(item => item.x)
+    }
     const entries = []
     if (seriesByCol) {
       const bucketKeys = new Set()
@@ -960,23 +1026,18 @@ export function buildChart(spec, columns, rows) {
     xLabel = prettyLabel(xCol)
     yLabel = yCol || yList[0] ? (prettyLabel(yCol || yList[0]) + ' ' + (AGG_ZH[agg] || agg)) : '数值'
     xNumeric = categories.length > 0 && categories.every(c => toNumber(c) !== null)
-    computed = { categories: categories.length, series: entries.length, agg, sort: kind === 'bar' ? sortMode : 'category', seriesBy: seriesByCol || null }
+    computed = { categories: categories.length, series: entries.length, agg, sort: kind === 'bar' ? sortMode : multiSort, seriesBy: seriesByCol || null }
   } else if (kind === 'line') {
     const items = aggregate(rows, { groupBy: xCol, value: yCol, agg })
-    // A line implies progression along X, so it always runs in X order.
-    items.sort((a, b) => {
-      const na = toNumber(a.x), nb = toNumber(b.x)
-      if (na !== null && nb !== null) return na - nb
-      return String(a.x).localeCompare(String(b.x), 'zh')
-    })
-    const valid = items.filter(i => i.y !== null)
-    if (valid.length < items.length) warnings.push('有 ' + (items.length - valid.length) + ' 个分组没有可用数值，已略去')
+    const ordered = orderLineCategories(items, sortMode, spec.order, warnings, { sortExplicit })
+    const valid = ordered.items.filter(i => i.y !== null)
+    if (valid.length < ordered.items.length) warnings.push('有 ' + (ordered.items.length - valid.length) + ' 个分组没有可用数值，已略去')
     series = valid
     xNumeric = series.length > 0 && series.every(p => toNumber(p.x) !== null)
     xLabel = prettyLabel(xCol)
     yLabel = yCol ? (prettyLabel(yCol) + ' ' + (AGG_ZH[agg] || agg)) : '计数'
     yInteger = !yCol || agg === 'count'
-    computed = { nGroups: series.length, totalGroups: valid.length, truncated: false, agg: yCol ? agg : 'count', sort: 'category' }
+    computed = { nGroups: series.length, totalGroups: valid.length, truncated: false, agg: yCol ? agg : 'count', sort: ordered.sort }
   } else {
     const groupBy = specGroup || xCol
     const items = sortItems(aggregate(rows, { groupBy, value: yCol, agg }), sortMode, spec.order)

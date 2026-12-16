@@ -207,7 +207,7 @@ const CAPABILITIES = [
   '· errorbar：y 为数值列，err 取 sd/se/ci95（默认 sd）',
   '· heatmap：数值列相关矩阵，可用 columns 指定列',
   '· 任何图都可用 log:"x"|"y"|"xy" 换对数轴',
-  '· agg 取 ' + AGGREGATIONS.join('/') + '；柱状图 sort 取 value（按数值降序，默认）/category（按类目）/order（按 order 数组顺序，用于低/中/高这类有序因子）',
+  '· agg 取 ' + AGGREGATIONS.join('/') + '；柱状图 sort 取 value（按数值降序，默认）/category（按类目）/order（按 order 数组顺序，用于低/中/高这类有序因子）；折线图默认按横轴顺序，若要固定类目顺序同样用 sort:\"order\" + order 数组',
   '宿主会校验列名与规格：列名不存在或类型不支持会直接报错，错误原文会回给你，据此修正。',
 ].join('\n')
 
@@ -568,11 +568,23 @@ export function apply(ctx) {
  * 不让「诊断材料缺一个字段」变成一次异常。
  */
 function detectDshVersion(ctx) {
-  const candidates = [ctx?.app?.version, ctx?.version, ctx?.host?.version, ctx?.env?.dshVersion]
-  for (const value of candidates) {
-    if (typeof value === 'string' && value.trim()) return value.trim()
+  // Cordis 对未 inject 的服务用 Proxy：读 ctx.app 会直接抛
+  // 「cannot get property "app" without inject」，可选链挡不住。
+  // 诊断落盘不能被这一下带崩，所以每个候选都单独 try。
+  const read = (getter) => {
+    try {
+      const value = getter()
+      if (typeof value === 'string' && value.trim()) return value.trim()
+    } catch {
+      /* 未注入或不可读：跳过 */
+    }
+    return null
   }
-  return null
+  return read(() => ctx?.app?.version)
+    || read(() => ctx?.version)
+    || read(() => ctx?.host?.version)
+    || read(() => ctx?.env?.dshVersion)
+    || null
 }
 
 function jsonResponse(body, status = 200) {
@@ -1510,9 +1522,45 @@ async function handleGetSession(request) {
       ])
       rest.conclusions = sanitizeConclusions(rest.conclusions, validRefs)
     }
+    // 重开档案时把数据预览一并带回：source.bin 还在，界面不该只剩「请先加载文件」。
+    // 解析失败不拖垮打开本身——预览空着，步骤/结论/图照常恢复。
+    let preview = null
+    if (fileBytes && fileBytes.length) {
+      try {
+        const { parsed } = cacheableParse({
+          bytes: fileBytes,
+          fileName: session.fileName,
+          encoding: session.encoding || undefined,
+          sheetName: session.activeSheet || undefined,
+          delimiter: session.delimiterRaw || undefined,
+        })
+        preview = {
+          kind: parsed.kind,
+          encoding: parsed.encoding,
+          encodingConfidence: parsed.encodingConfidence,
+          detectedEncoding: parsed.detectedEncoding ?? null,
+          delimiter: parsed.delimiter,
+          delimiterRaw: parsed.delimiterRaw ?? null,
+          sheetNames: parsed.sheetNames,
+          activeSheet: parsed.activeSheet,
+          columns: parsed.columns,
+          columnTypes: detectColumnTypes(parsed.columns, parsed.rows),
+          rowCount: parsed.rowCount,
+          colCount: parsed.colCount,
+          previewRows: parsed.previewRows,
+          warnings: parsed.warnings,
+          hash: parsed.hash,
+          supportedEncodings: parsed.supportedEncodings || TEXT_ENCODINGS,
+          fromArchive: true,
+        }
+      } catch {
+        preview = null
+      }
+    }
     return jsonResponse({
       ok: true,
       session: { ...rest, hasFile: Boolean(fileBytes), hasRows: Array.isArray(rows) },
+      preview,
       libraryRoot: libraryRoot(),
     })
   } catch (error) {

@@ -1169,13 +1169,17 @@ export function DataAnalysisPage({ remote, t }) {
       const data = await res.json().catch(() => ({}));
       if (!res.ok || data.ok !== true) throw new Error(data.message || t('statusError'));
       const s = data.session || {};
+      const archivedPreview = data.preview && typeof data.preview === 'object' ? data.preview : null;
       setSessionId(s.id);
       setFileName(s.fileName || '');
       setFileBase64(null);
-      setPreview(null);
-      setEncoding(s.encoding || '');
-      setSheetName(s.activeSheet || '');
-      setSheetNames(Array.isArray(s.sheetNames) ? s.sheetNames : []);
+      // 宿主会按档案里的 source.bin 重解析一份预览；没有文件时才显示空态。
+      setPreview(archivedPreview);
+      setEncoding((archivedPreview && archivedPreview.encoding) || s.encoding || '');
+      setSheetName((archivedPreview && archivedPreview.activeSheet) || s.activeSheet || '');
+      setSheetNames(Array.isArray(archivedPreview && archivedPreview.sheetNames)
+        ? archivedPreview.sheetNames
+        : (Array.isArray(s.sheetNames) ? s.sheetNames : []));
       setQuestion(typeof s.question === 'string' ? s.question : '');
       setSteps(s.steps || []);
       setCharts(s.charts || []);
@@ -1196,8 +1200,16 @@ export function DataAnalysisPage({ remote, t }) {
       for (const col of (s.profile && Array.isArray(s.profile.columns) ? s.profile.columns : [])) {
         if (col && col.name) detected[col.name] = col.declaredType || col.detectedType || col.type;
       }
+      if (archivedPreview && Array.isArray(archivedPreview.columnTypes)) {
+        for (const item of archivedPreview.columnTypes) {
+          if (item && item.name && !detected[item.name]) detected[item.name] = item.type;
+        }
+      }
       setDetectedTypes(detected);
-      setDelimiterChoice(s.delimiterRaw || '');
+      setDelimiterChoice((archivedPreview && archivedPreview.delimiterRaw) || s.delimiterRaw || '');
+      if (archivedPreview && Array.isArray(archivedPreview.supportedEncodings) && archivedPreview.supportedEncodings.length) {
+        setEncodings(archivedPreview.supportedEncodings);
+      }
       setCurrentTitle(s.title || s.fileName || '');
       setStopped(false);
       if (s.provider && s.model) setSelection(s.provider + '::' + s.model);
