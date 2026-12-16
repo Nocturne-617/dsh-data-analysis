@@ -12,7 +12,7 @@
 import { deflateRawSync } from 'node:zlib'
 import { readFile } from 'node:fs/promises'
 
-const FALLBACK_VERSION = '0.2.0'
+const FALLBACK_VERSION = '1.0.0'
 
 // 与 package.json 的 version 同源；读不到时退回常量，导出不会因为读文件失败而整体失败。
 let pluginVersion = FALLBACK_VERSION

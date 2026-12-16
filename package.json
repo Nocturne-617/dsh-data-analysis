@@ -1,6 +1,6 @@
 {
   "name": "@local/dsh-data-analysis",
-  "version": "0.2.0",
+  "version": "1.0.0",
   "private": true,
   "description": "Sidebar panel for scientific research data analysis: load CSV/Excel, preview encoding, compute statistics, plot charts, and produce traceable conclusions via temporary chat.",
   "keywords": [
