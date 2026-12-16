@@ -10,16 +10,49 @@
 
 按 **dsh 0.3.0-alpha.1** 的新接口实现（模型目录：`remote.models.catalog()`）。不为较低版本桌面端（如 0.2.2-rc.5）做兼容或后备分支；`package.json` 的 `engines.dsh` 已收紧到 `>=0.3.0-alpha.1`，低版本会在安装阶段被拦下，而不是等到运行时报错。
 
-## 安装（本机 web profile）
+## 安装（从 GitHub）
+
+直接从 GitHub 安装到 web profile：
+
+```bash
+dsh plugin --profile web add github:Nocturne-617/dsh-data-analysis
+```
+
+这条命令会取默认分支 `main` 的当前提交，并自动安装运行时依赖 `chardet`、`iconv-lite`、`papaparse`。不需要先克隆仓库，也不需要在本机执行 `npm ci`。
+
+仓库里的 `client.js` 是**预构建产物**，并且已经提交。这个包没有 `prepare` 构建脚本，所以从 GitHub 安装时不需要允许 pnpm 运行构建脚本。
+
+装好后如果正在运行的 `dsh web` 没有加载到新插件，重启一次：
+
+```bash
+dsh web
+```
+
+卸载：
+
+```bash
+dsh plugin --profile web remove @local/dsh-data-analysis
+```
+
+如果改从本地目录安装，`add` 会记成 `link:`，不会自动安装依赖，需要先在该目录执行 `npm ci --omit=dev`：
 
 ```bash
 cd <插件目录> && npm ci --omit=dev
 dsh plugin --profile web add <插件目录>
 ```
 
-直接 `add` 本地目录会记成 `link:`，不会自动安装依赖，需先在插件目录安装 `dependencies`。
+## 更新
 
-仓库里的 `client.js` 是**预构建产物**，装完即可用，不需要构建环境。
+GitHub 安装会把当时的提交记在 profile 的锁文件里。要换成仓库里的新版本，先移除再重新从 GitHub 安装：
+
+```bash
+dsh plugin --profile web remove @local/dsh-data-analysis
+dsh plugin --profile web add github:Nocturne-617/dsh-data-analysis
+```
+
+如果当初是用本地目录安装的（profile 里是 `link:`），也用这两条命令：先移除本地链接，再从 GitHub 安装。之后就按 GitHub 安装来更新。
+
+更新后同样在需要时重启 `dsh web`。
 
 ## 依赖：SheetJS 为什么是内置的
 
@@ -46,7 +79,7 @@ npm run build:dev    # 不压缩，便于排查
 
 改完需要重启 dsh（或重新 `plugin add`）才会加载新产物。
 
-依赖分工是有讲究的：`react`、`esbuild` 放在 `devDependencies`，构建时 `react` 作为 external 交给宿主 loader，其余打进 `client.js`；因为安装流程是 `npm ci --omit=dev`，它们不会被装到用户机器上。宿主侧运行时真正要装的只有 `chardet` / `iconv-lite` / `papaparse` 三个 registry 包；SheetJS（`xlsx`）**内置在 `vendor/` 里**，不是依赖，原因见下一节。图表渲染器 `svg.js` 是仓库里的自有源码（不是依赖）。
+依赖分工是有讲究的：`react`、`esbuild` 放在 `devDependencies`，构建时 `react` 作为 external 交给宿主 loader，其余打进 `client.js`；它们只用于构建，不会随 GitHub 安装装到用户机器上。宿主侧运行时真正要装的只有 `chardet` / `iconv-lite` / `papaparse` 三个 registry 包；SheetJS（`xlsx`）**内置在 `vendor/` 里**，不是依赖，原因见下一节。图表渲染器 `svg.js` 是仓库里的自有源码（不是依赖）。
 
 发布清单（`package.json` 的 `files`）只留运行时必需的：9 个 js、`vendor/`、`cordis.patch.yml`、`locale/*.json`、`icon.svg`。`samples/`（示例数据）与 `docs/`（实现说明）**只在仓库里**，不进安装包；`README.md` 由 npm 强制包含。
 
