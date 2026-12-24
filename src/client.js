@@ -1756,7 +1756,7 @@ export function DataAnalysisPage({ remote, t }) {
   );
 }
 
-export const inject = ['slots', 'locale', 'layout', 'remote', 'remote.models']
+export const inject = ['slots', 'locale', 'layout', 'remote', 'remote:models']
 
 export function apply(ctx) {
   ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'data-analysis: dictionaries');
